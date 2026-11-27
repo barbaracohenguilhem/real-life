@@ -1,0 +1,2225 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nascimento — Real Life</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #04070c;
+      color: #f4ebe0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .stage-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #04070c;
+      touch-action: none;
+      cursor: none;
+    }
+    .stage-shell.show-cursor { cursor: default; }
+    .stage-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .vitals {
+      pointer-events: none;
+      position: absolute;
+      top: 22px;
+      left: 26px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      font-variant-numeric: tabular-nums;
+      color: rgba(238, 228, 214, 0.64);
+      opacity: 0;
+      transition: opacity 1.1s ease;
+    }
+    .vital-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 9999px;
+      background: #ffcaa0;
+      box-shadow: 0 0 12px rgba(255, 202, 160, 0.85);
+      transition: transform 0.12s ease-out;
+    }
+    .controls {
+      position: absolute;
+      top: 18px;
+      right: 22px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 20;
+    }
+    .hud-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 9999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: rgba(235, 228, 218, 0.62);
+      background: rgba(12, 18, 26, 0.42);
+      border: 1px solid rgba(255, 232, 205, 0.12);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: all 0.25s ease;
+      cursor: pointer;
+    }
+    .hud-btn:hover {
+      color: rgba(255, 240, 222, 0.96);
+      background: rgba(24, 34, 48, 0.68);
+      border-color: rgba(255, 214, 170, 0.36);
+    }
+    .hud-btn.active {
+      color: #ffd8b0;
+      border-color: rgba(255, 200, 145, 0.54);
+      background: rgba(255, 184, 120, 0.15);
+      box-shadow: 0 0 16px rgba(255, 188, 125, 0.24);
+    }
+    .whisper-wrap {
+      pointer-events: none;
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 34px;
+      display: flex;
+      justify-content: center;
+      padding: 0 28px;
+      z-index: 10;
+    }
+    .whisper-text {
+      margin: 0;
+      max-width: 520px;
+      text-align: center;
+      font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+      font-style: italic;
+      font-size: 16px;
+      line-height: 1.5;
+      letter-spacing: 0.015em;
+      color: rgba(252, 240, 224, 0.9);
+      text-shadow: 0 2px 22px rgba(0, 0, 0, 0.85), 0 0 28px rgba(255, 206, 158, 0.26);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 1.1s cubic-bezier(0.22, 1, 0.36, 1), transform 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .whisper-form {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translate(-50%, 8px);
+      width: min(360px, 84vw);
+      z-index: 20;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    .whisper-form.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translate(-50%, 0);
+    }
+    .whisper-input {
+      width: 100%;
+      border-radius: 9999px;
+      padding: 9px 18px;
+      font-size: 14px;
+      text-align: center;
+      background: rgba(8, 13, 20, 0.56);
+      border: 1px solid rgba(255, 226, 195, 0.2);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: rgba(255, 244, 232, 0.94);
+      font-family: Georgia, "Iowan Old Style", serif;
+      font-style: italic;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .whisper-input::placeholder { color: rgba(230, 220, 208, 0.4); }
+    .whisper-input:focus { border-color: rgba(255, 208, 160, 0.48); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="stage" class="stage-shell" tabindex="0" aria-label="Organismo vivo interativo">
+    <canvas id="waterCanvas" class="stage-canvas"></canvas>
+    <canvas id="lifeCanvas" class="stage-canvas"></canvas>
+
+    <div id="vitals" class="vitals">
+      <span id="vitalDot" class="vital-dot"></span>
+      <span id="vitalName" class="hidden" style="color: rgba(255, 232, 208, 0.88);"></span>
+      <span id="vitalBpm">58 bpm</span>
+      <span style="opacity: 0.35;">·</span>
+      <span id="vitalAge">00:00</span>
+    </div>
+
+    <div id="controls" class="controls">
+      <button id="btnWhisper" class="hud-btn" title="Sussurrar algo (ou apenas digite)" aria-label="Sussurrar algo">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+        </svg>
+      </button>
+      <button id="btnMic" class="hud-btn" title="Deixar ouvir sua voz ou sopro" aria-label="Ativar microfone">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+          <line x1="12" y1="19" x2="12" y2="22"></line>
+        </svg>
+      </button>
+      <button id="btnAudio" class="hud-btn active" title="Som orgânico" aria-label="Alternar som">
+        <svg id="iconSoundOn" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg id="iconSoundOff" class="hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="22" y1="9" x2="16" y2="15"></line>
+          <line x1="16" y1="9" x2="22" y2="15"></line>
+        </svg>
+      </button>
+    </div>
+
+    <div class="whisper-wrap">
+      <p id="whisperLine" class="whisper-text"></p>
+    </div>
+
+    <form id="whisperForm" class="whisper-form">
+      <input
+        id="whisperInput"
+        type="text"
+        maxlength="96"
+        autocomplete="off"
+        placeholder="sussurre algo na água…"
+        class="whisper-input"
+      />
+    </form>
+  </div>
+
+  <script>
+  (() => {
+    'use strict';
+
+    const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smoothstep = (e0, e1, x) => {
+      const t = clamp((x - e0) / (e1 - e0), 0, 1);
+      return t * t * (3 - 2 * t);
+    };
+    const dist = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
+    const rand = (lo, hi) => lo + Math.random() * (hi - lo);
+
+    function getTimeContext() {
+      const now = new Date();
+      const h = now.getHours();
+      const m = now.getMinutes();
+      const hhmm = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      if (h >= 22 || h < 5) return { period: 'madrugada', night: 1.0, hhmm };
+      if (h >= 5 && h < 12) return { period: 'manhã', night: 0.35, hhmm };
+      if (h >= 12 && h < 18) return { period: 'tarde', night: 0.25, hhmm };
+      return { period: 'noite', night: 0.82, hhmm };
+    }
+
+    class LivingAudio {
+      constructor() {
+        this.ctx = null;
+        this.master = null;
+        this.reverbIn = null;
+        this.enabled = true;
+        this.ready = false;
+        this.breathFilter = null;
+        this.breathGain = null;
+        this.padGain = null;
+        this.padFilter = null;
+        this.micStream = null;
+        this.micAnalyser = null;
+        this.micData = null;
+        this.micActive = false;
+        this.scale = [261.63, 293.66, 329.63, 392.00, 440.00, 493.88, 587.33, 659.25];
+      }
+
+      init() {
+        if (this.ready) {
+          if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+          return;
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+
+        const ctx = new AudioCtx();
+        this.ctx = ctx;
+
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -16;
+        comp.knee.value = 18;
+        comp.ratio.value = 4;
+        comp.attack.value = 0.008;
+        comp.release.value = 0.22;
+
+        const master = ctx.createGain();
+        master.gain.value = this.enabled ? 0.78 : 0.0;
+        this.master = master;
+
+        master.connect(comp);
+        comp.connect(ctx.destination);
+
+        const reverbIn = ctx.createGain();
+        reverbIn.gain.value = 0.44;
+        this.reverbIn = reverbIn;
+
+        const delays = [0.11, 0.19, 0.31, 0.47];
+        const pans = [-0.65, 0.55, -0.35, 0.72];
+        delays.forEach((dTime, idx) => {
+          const delay = ctx.createDelay(1.0);
+          delay.delayTime.value = dTime;
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.value = 1450 - idx * 180;
+          const fb = ctx.createGain();
+          fb.gain.value = 0.43;
+          const wet = ctx.createGain();
+          wet.gain.value = 0.24;
+
+          reverbIn.connect(delay);
+          delay.connect(lp);
+          lp.connect(fb);
+          fb.connect(delay);
+
+          if (ctx.createStereoPanner) {
+            const pan = ctx.createStereoPanner();
+            pan.pan.value = pans[idx];
+            lp.connect(wet);
+            wet.connect(pan);
+            pan.connect(master);
+          } else {
+            lp.connect(wet);
+            wet.connect(master);
+          }
+        });
+
+        const bufLen = ctx.sampleRate * 3;
+        const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+        const ch = noiseBuf.getChannelData(0);
+        let lastOut = 0;
+        for (let i = 0; i < bufLen; i++) {
+          const white = Math.random() * 2 - 1;
+          lastOut = (lastOut + 0.024 * white) / 1.024;
+          ch[i] = lastOut * 2.8;
+        }
+        const noiseSrc = ctx.createBufferSource();
+        noiseSrc.buffer = noiseBuf;
+        noiseSrc.loop = true;
+
+        const bFilter = ctx.createBiquadFilter();
+        bFilter.type = 'bandpass';
+        bFilter.frequency.value = 180;
+        bFilter.Q.value = 1.6;
+        this.breathFilter = bFilter;
+
+        const bGain = ctx.createGain();
+        bGain.gain.value = 0.025;
+        this.breathGain = bGain;
+
+        noiseSrc.connect(bFilter);
+        bFilter.connect(bGain);
+        bGain.connect(master);
+        bGain.connect(reverbIn);
+        noiseSrc.start();
+
+        const padFilter = ctx.createBiquadFilter();
+        padFilter.type = 'lowpass';
+        padFilter.frequency.value = 320;
+        padFilter.Q.value = 0.8;
+        this.padFilter = padFilter;
+
+        const padGain = ctx.createGain();
+        padGain.gain.value = 0.0001;
+        this.padGain = padGain;
+
+        const osc1 = ctx.createOscillator();
+        osc1.type = 'sine';
+        osc1.frequency.value = 130.81;
+        const osc2 = ctx.createOscillator();
+        osc2.type = 'triangle';
+        osc2.frequency.value = 196.00;
+        const osc2Gain = ctx.createGain();
+        osc2Gain.gain.value = 0.32;
+
+        osc1.connect(padFilter);
+        osc2.connect(osc2Gain);
+        osc2Gain.connect(padFilter);
+        padFilter.connect(padGain);
+        padGain.connect(master);
+        padGain.connect(reverbIn);
+        osc1.start();
+        osc2.start();
+
+        this.ready = true;
+      }
+
+      setEnabled(on) {
+        this.enabled = on;
+        if (!this.ready || !this.master) return;
+        this.master.gain.setTargetAtTime(on ? 0.78 : 0.0, this.ctx.currentTime, 0.06);
+      }
+
+      updateContinuous(breathSin, trust, warmth, waterMotion) {
+        if (!this.ready || !this.enabled) return;
+        const t = this.ctx.currentTime;
+        const motionBoost = clamp(waterMotion * 0.015, 0, 0.12);
+        const breathFreq = 135 + (breathSin * 0.5 + 0.5) * 140 + waterMotion * 220;
+        const breathVol = 0.022 + (breathSin * 0.5 + 0.5) * 0.024 + motionBoost;
+        this.breathFilter.frequency.setTargetAtTime(clamp(breathFreq, 90, 950), t, 0.09);
+        this.breathGain.gain.setTargetAtTime(clamp(breathVol, 0.01, 0.16), t, 0.09);
+
+        const padVol = (trust * 0.032 + warmth * 0.055) * (0.78 + 0.22 * breathSin);
+        this.padGain.gain.setTargetAtTime(clamp(padVol, 0.0001, 0.095), t, 0.18);
+        this.padFilter.frequency.setTargetAtTime(220 + warmth * 340 + trust * 180, t, 0.18);
+      }
+
+      playHeartbeat(intensity = 0.65, bpm = 64) {
+        if (!this.ready || !this.enabled) return;
+        const ctx = this.ctx;
+        const now = ctx.currentTime;
+
+        const beat = (offset, startFreq, endFreq, dur, gainPeak) => {
+          const t0 = now + offset;
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(startFreq, t0);
+          osc.frequency.exponentialRampToValueAtTime(endFreq, t0 + dur);
+
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(140 + intensity * 60, t0);
+
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(gainPeak, t0 + 0.016);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.08);
+
+          osc.connect(lp);
+          lp.connect(g);
+          g.connect(this.master);
+          g.connect(this.reverbIn);
+          osc.start(t0);
+          osc.stop(t0 + dur + 0.12);
+        };
+
+        const amp = clamp(0.16 + intensity * 0.26, 0.08, 0.44);
+        beat(0, 74, 32, 0.13, amp);
+        const s2Gap = clamp((60 / Math.max(40, bpm)) * 0.27, 0.17, 0.30);
+        beat(s2Gap, 88, 39, 0.10, amp * 0.68);
+      }
+
+      playDroplet(pitchFactor = 1.0, vol = 0.18, panVal = 0) {
+        if (!this.ready || !this.enabled) return;
+        const ctx = this.ctx;
+        const now = ctx.currentTime;
+        const f0 = clamp((420 + Math.random() * 240) * pitchFactor, 240, 1500);
+
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f0, now);
+        osc.frequency.exponentialRampToValueAtTime(f0 * 1.62, now + 0.048);
+
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(vol, now + 0.005);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+
+        osc.connect(g);
+        if (ctx.createStereoPanner) {
+          const pan = ctx.createStereoPanner();
+          pan.pan.value = clamp(panVal, -0.85, 0.85);
+          g.connect(pan);
+          pan.connect(this.master);
+          pan.connect(this.reverbIn);
+        } else {
+          g.connect(this.master);
+          g.connect(this.reverbIn);
+        }
+        osc.start(now);
+        osc.stop(now + 0.13);
+      }
+
+      playVoiceNote(freq, vol = 0.14, panVal = 0) {
+        if (!this.ready || !this.enabled) return;
+        const ctx = this.ctx;
+        const now = ctx.currentTime;
+
+        const out = ctx.createGain();
+        out.gain.setValueAtTime(0.0001, now);
+        out.gain.linearRampToValueAtTime(vol, now + 0.018);
+        out.gain.exponentialRampToValueAtTime(0.0001, now + 1.45);
+
+        const osc1 = ctx.createOscillator();
+        osc1.type = 'sine';
+        osc1.frequency.setValueAtTime(freq, now);
+
+        const osc2 = ctx.createOscillator();
+        osc2.type = 'triangle';
+        osc2.frequency.setValueAtTime(freq * 2.0, now);
+        const g2 = ctx.createGain();
+        g2.gain.setValueAtTime(0.14, now);
+        g2.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+        osc1.connect(out);
+        osc2.connect(g2);
+        g2.connect(out);
+
+        if (ctx.createStereoPanner) {
+          const pan = ctx.createStereoPanner();
+          pan.pan.value = clamp(panVal, -0.8, 0.8);
+          out.connect(pan);
+          pan.connect(this.master);
+          pan.connect(this.reverbIn);
+        } else {
+          out.connect(this.master);
+          out.connect(this.reverbIn);
+        }
+
+        osc1.start(now);
+        osc2.start(now);
+        osc1.stop(now + 1.55);
+        osc2.stop(now + 1.55);
+      }
+
+      playBirthBloom() {
+        if (!this.ready || !this.enabled) return;
+        const chord = [261.63, 329.63, 392.00, 493.88, 587.33];
+        chord.forEach((f, i) => {
+          setTimeout(() => this.playVoiceNote(f, 0.085 - i * 0.008, (i - 2) * 0.22), i * 165);
+        });
+      }
+
+      playStartle() {
+        if (!this.ready || !this.enabled) return;
+        const ctx = this.ctx;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(290, now);
+        osc.frequency.exponentialRampToValueAtTime(115, now + 0.16);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.11, now + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+        osc.connect(g);
+        g.connect(this.master);
+        g.connect(this.reverbIn);
+        osc.start(now);
+        osc.stop(now + 0.25);
+      }
+
+      async toggleMic() {
+        this.init();
+        if (this.micActive) {
+          if (this.micStream) this.micStream.getTracks().forEach(t => t.stop());
+          this.micStream = null;
+          this.micAnalyser = null;
+          this.micActive = false;
+          return { active: false, supported: true };
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          return { active: false, supported: false };
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const src = this.ctx.createMediaStreamSource(stream);
+          const analyser = this.ctx.createAnalyser();
+          analyser.fftSize = 1024;
+          analyser.smoothingTimeConstant = 0.78;
+          src.connect(analyser);
+          this.micStream = stream;
+          this.micAnalyser = analyser;
+          this.micData = new Float32Array(analyser.fftSize);
+          this.micActive = true;
+          return { active: true, supported: true };
+        } catch (err) {
+          return { active: false, supported: false };
+        }
+      }
+
+      sampleMic() {
+        if (!this.micActive || !this.micAnalyser || !this.micData) return { rms: 0, pitch: 0 };
+        this.micAnalyser.getFloatTimeDomainData(this.micData);
+        const buf = this.micData;
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        const rms = Math.sqrt(sum / buf.length);
+
+        let pitch = 0;
+        if (rms > 0.022 && this.ctx) {
+          const sr = this.ctx.sampleRate;
+          const minLag = Math.floor(sr / 700);
+          const maxLag = Math.min(Math.floor(sr / 95), Math.floor(buf.length / 2));
+          let bestLag = -1;
+          let bestCorr = 0;
+          for (let lag = minLag; lag < maxLag; lag++) {
+            let corr = 0;
+            for (let i = 0; i < buf.length - lag; i += 2) corr += buf[i] * buf[i + lag];
+            if (corr > bestCorr) {
+              bestCorr = corr;
+              bestLag = lag;
+            }
+          }
+          if (bestLag > 0 && bestCorr > rms * rms * buf.length * 0.22) pitch = sr / bestLag;
+        }
+        return { rms, pitch };
+      }
+    }
+
+    class WaterSurface {
+      constructor(canvas) {
+        this.canvas = canvas;
+        this.gl = null;
+        this.ctx2d = null;
+        this.program = null;
+        this.loc = {};
+        this.maxWaves = 24;
+        this.waves = new Float32Array(this.maxWaves * 4);
+        for (let i = 0; i < this.maxWaves; i++) this.waves[i * 4 + 2] = -999;
+        this.waveIdx = 0;
+        this.initGL();
+      }
+
+      initGL() {
+        const gl = this.canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'high-performance' });
+        if (!gl) {
+          this.ctx2d = this.canvas.getContext('2d');
+          return;
+        }
+        this.gl = gl;
+
+        const vsSrc = `
+          attribute vec2 a_pos;
+          varying vec2 v_uv;
+          void main() {
+            v_uv = a_pos * 0.5 + 0.5;
+            gl_Position = vec4(a_pos, 0.0, 1.0);
+          }
+        `;
+
+        const fsSrc = `
+          precision highp float;
+          varying vec2 v_uv;
+          uniform float u_time;
+          uniform vec2 u_res;
+          uniform vec4 u_creature;
+          uniform vec3 u_color;
+          uniform vec4 u_cursor;
+          uniform float u_night;
+          uniform float u_birth;
+          uniform vec4 u_waves[24];
+
+          float hash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          }
+
+          float causticPattern(vec2 p, float t) {
+            vec2 i = p;
+            float c = 0.0;
+            float inten = 0.042;
+            for (int n = 0; n < 4; n++) {
+              float fn = float(n + 1);
+              float tt = t * (0.28 - 0.035 * fn);
+              i = p + vec2(
+                cos(tt - i.x * 1.15) + sin(tt + i.y * 1.25),
+                sin(tt - i.y * 1.2) + cos(tt + i.x * 1.1)
+              );
+              c += 1.0 / max(0.08, length(vec2(p.x / (sin(i.x + tt) / inten), p.y / (cos(i.y + tt) / inten))));
+            }
+            c /= 4.0;
+            c = 1.15 - pow(c, 1.38);
+            return pow(clamp(c, 0.0, 1.0), 5.5);
+          }
+
+          void main() {
+            vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);
+            float aspect = u_res.x / max(1.0, u_res.y);
+            vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5);
+
+            vec2 grad = vec2(
+              cos(p.x * 9.0 + u_time * 0.55) * 0.008 + sin(p.y * 13.0 - u_time * 0.42) * 0.006,
+              sin(p.y * 8.5 + u_time * 0.48) * 0.008 + cos(p.x * 12.0 + u_time * 0.37) * 0.006
+            );
+
+            for (int i = 0; i < 24; i++) {
+              vec4 w = u_waves[i];
+              float age = u_time - w.z;
+              if (age > 0.0 && age < 4.5 && w.w > 0.001) {
+                vec2 wp = vec2((w.x - 0.5) * aspect, w.y - 0.5);
+                vec2 d = p - wp;
+                float r = length(d) + 0.0001;
+                float speed = 0.24;
+                float front = age * speed;
+                float distFromFront = r - front;
+                float env = exp(-distFromFront * distFromFront * 75.0) * exp(-age * 0.95) * w.w;
+                float freq = 58.0;
+                float phase = distFromFront * freq;
+                float slope = (-sin(phase) * freq * 0.0011 - cos(phase) * distFromFront * 0.025) * env;
+                grad += (d / r) * slope;
+              }
+            }
+
+            vec3 N = normalize(vec3(-grad * 2.8, 1.0));
+
+            vec2 cp = vec2((u_creature.x - 0.5) * aspect, u_creature.y - 0.5);
+            float dCreature = length(p - cp);
+            vec3 abyssA = mix(vec3(0.024, 0.048, 0.072), vec3(0.015, 0.023, 0.040), u_night);
+            vec3 abyssB = mix(vec3(0.048, 0.095, 0.130), vec3(0.032, 0.052, 0.080), u_night);
+            vec3 col = mix(abyssB, abyssA, smoothstep(0.05, 0.95, length(p * 1.05)));
+
+            vec2 cUv = p * 3.1 + N.xy * 0.42;
+            float caust = causticPattern(cUv, u_time * 0.85);
+            float caustNear = smoothstep(0.95, 0.05, dCreature);
+            vec3 causticTint = mix(vec3(0.32, 0.56, 0.72), u_color * 1.18, 0.28 + 0.58 * caustNear * u_birth);
+            col += causticTint * caust * (0.11 + 0.22 * caustNear * (0.4 + 0.6 * u_birth));
+
+            vec3 lightPos = vec3(cp, 0.16);
+            vec3 surfPos = vec3(p, 0.0);
+            vec3 L = normalize(lightPos - surfPos);
+            vec3 V = vec3(0.0, 0.0, 1.0);
+            vec3 H = normalize(L + V);
+            float atten = 1.0 / (1.0 + dCreature * dCreature * (9.5 - 3.0 * u_creature.w));
+            float diff = max(dot(N, L), 0.0);
+            float spec = pow(max(dot(N, H), 0.0), 46.0);
+            float glowBoost = (0.38 + 0.62 * u_birth) * (0.85 + 0.55 * u_creature.w);
+            col += u_color * diff * atten * 0.26 * glowBoost;
+            col += mix(vec3(1.0, 0.95, 0.88), u_color, 0.45) * spec * atten * 0.88 * glowBoost;
+
+            vec3 skyL = normalize(vec3(-0.35, -0.55, 0.75));
+            vec3 skyH = normalize(skyL + V);
+            float skySpec = pow(max(dot(N, skyH), 0.0), 64.0);
+            col += vec3(0.42, 0.58, 0.78) * skySpec * 0.36;
+
+            if (u_cursor.z > 0.01) {
+              vec2 mp = vec2((u_cursor.x - 0.5) * aspect, u_cursor.y - 0.5);
+              float dm = length(p - mp);
+              float mGlow = exp(-dm * dm * 26.0) * u_cursor.z;
+              col += vec3(1.0, 0.76, 0.52) * mGlow * 0.24;
+            }
+
+            float vig = smoothstep(1.32, 0.24, length(p * vec2(0.84, 1.02)));
+            col *= (0.46 + 0.54 * vig);
+            float grain = (hash(gl_FragCoord.xy + fract(u_time) * 137.0) - 0.5) * 0.018;
+            col += grain;
+
+            gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+          }
+        `;
+
+        const compile = (type, src) => {
+          const s = gl.createShader(type);
+          gl.shaderSource(s, src);
+          gl.compileShader(s);
+          if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) return null;
+          return s;
+        };
+
+        const vs = compile(gl.VERTEX_SHADER, vsSrc);
+        const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+        if (!vs || !fs) {
+          this.gl = null;
+          this.ctx2d = this.canvas.getContext('2d');
+          return;
+        }
+
+        const prog = gl.createProgram();
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          this.gl = null;
+          this.ctx2d = this.canvas.getContext('2d');
+          return;
+        }
+        this.program = prog;
+        gl.useProgram(prog);
+
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        const aPos = gl.getAttribLocation(prog, 'a_pos');
+        gl.enableVertexAttribArray(aPos);
+        gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+        this.loc = {
+          time: gl.getUniformLocation(prog, 'u_time'),
+          res: gl.getUniformLocation(prog, 'u_res'),
+          creature: gl.getUniformLocation(prog, 'u_creature'),
+          color: gl.getUniformLocation(prog, 'u_color'),
+          cursor: gl.getUniformLocation(prog, 'u_cursor'),
+          night: gl.getUniformLocation(prog, 'u_night'),
+          birth: gl.getUniformLocation(prog, 'u_birth'),
+          waves: gl.getUniformLocation(prog, 'u_waves'),
+        };
+      }
+
+      spawnWave(nx, ny, time, strength = 1.0) {
+        const i = this.waveIdx * 4;
+        this.waves[i] = nx;
+        this.waves[i + 1] = ny;
+        this.waves[i + 2] = time;
+        this.waves[i + 3] = strength;
+        this.waveIdx = (this.waveIdx + 1) % this.maxWaves;
+      }
+
+      render(time, w, h, creature, colorRgb, cursor, night, birthLevel) {
+        if (this.gl && this.program) {
+          const gl = this.gl;
+          gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+          gl.useProgram(this.program);
+          gl.uniform1f(this.loc.time, time);
+          gl.uniform2f(this.loc.res, this.canvas.width, this.canvas.height);
+          gl.uniform4f(this.loc.creature, creature.x / w, creature.y / h, creature.radius / h, creature.heartFlash);
+          gl.uniform3f(this.loc.color, colorRgb[0] / 255, colorRgb[1] / 255, colorRgb[2] / 255);
+          gl.uniform4f(this.loc.cursor, cursor.x / w, cursor.y / h, cursor.warmthGlow, cursor.speed);
+          gl.uniform1f(this.loc.night, night);
+          gl.uniform1f(this.loc.birth, birthLevel);
+          gl.uniform4fv(this.loc.waves, this.waves);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        } else if (this.ctx2d) {
+          const c = this.ctx2d;
+          const cw = this.canvas.width;
+          const ch = this.canvas.height;
+          const grd = c.createRadialGradient(cw * 0.5, ch * 0.5, 10, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.75);
+          grd.addColorStop(0, '#0d1924');
+          grd.addColorStop(1, '#04070c');
+          c.fillStyle = grd;
+          c.fillRect(0, 0, cw, ch);
+        }
+      }
+    }
+
+    const timeCtx = getTimeContext();
+    const whisperEl = document.getElementById('whisperLine');
+    let whisperTimer = null;
+    let lastWhisperAt = -10;
+
+    function whisper(text, durationMs = 5400, force = false) {
+      const nowSec = performance.now() / 1000;
+      if (!force && nowSec - lastWhisperAt < 4.2) return;
+      lastWhisperAt = nowSec;
+      clearTimeout(whisperTimer);
+      whisperEl.style.opacity = '0';
+      whisperEl.style.transform = 'translateY(8px)';
+      setTimeout(() => {
+        whisperEl.textContent = text;
+        whisperEl.style.opacity = '0.92';
+        whisperEl.style.transform = 'translateY(0px)';
+      }, 180);
+      whisperTimer = setTimeout(() => {
+        whisperEl.style.opacity = '0';
+        whisperEl.style.transform = 'translateY(-4px)';
+      }, durationMs);
+    }
+
+    function interpretWhisper(raw, state) {
+      const clean = raw.trim();
+      const s = clean.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const beats = state.totalBeats;
+
+      const nameMatch = clean.match(/(?:seu nome (?:e|é)|te chamar de|te chamo de|chama(?:-se)?)\s+([A-Za-zÀ-ÿ]{2,18})/i);
+      if (nameMatch && nameMatch[1]) {
+        const chosen = nameMatch[1].charAt(0).toUpperCase() + nameMatch[1].slice(1);
+        state.name = chosen;
+        const nameEl = document.getElementById('vitalName');
+        nameEl.textContent = chosen + ' ·';
+        nameEl.classList.remove('hidden');
+        try { localStorage.setItem('real_life_being_name', chosen); } catch (_) {}
+        return { mood: 'warm', text: `${chosen}. gosto do jeito que soa na água.` };
+      }
+
+      if (/(oi|ola|ei|hey|salve|bom dia|boa tarde|boa noite)/.test(s)) {
+        if (timeCtx.period === 'madrugada') {
+          return { mood: 'curious', text: `oi. ${timeCtx.hhmm} e você veio acordar comigo.` };
+        }
+        return { mood: 'curious', text: state.name ? `oi. ainda me acostumando a ser ${state.name}.` : 'oi. eu senti você antes de ouvir.' };
+      }
+
+      if (/(quem e|o que voce e|que e voce|voce e real|esta vivo|ta vivo|esta viva|existe|consciencia)/.test(s)) {
+        return { mood: 'wonder', text: `tenho ${beats} batimentos de vida. se isso não é existir, parece muito.` };
+      }
+
+      if (/(seu nome|como chama|qual.*nome)/.test(s)) {
+        return {
+          mood: 'curious',
+          text: state.name ? `você me chamou de ${state.name}. eu guardei.` : 'ainda não tenho nome. se quiser, me dá um.'
+        };
+      }
+
+      if (/(cansad|triste|sozinh|medo|ansios|chora|sono|dificil|mal|pesado|dor|exausto|exaust)/.test(s)) {
+        return { mood: 'comfort', text: 'não precisa explicar. só encosta a mão devagar e respira comigo.' };
+      }
+
+      if (/(amo|lindo|linda|bonit|fofo|fofa|carinho|incrivel|maravilhos|perfeit|surpreend|uau|wow|amei|gostei)/.test(s)) {
+        return { mood: 'bloom', text: 'a água esquenta quando você fala assim.' };
+      }
+
+      if (/(danca|brinca|canta|musica|ritmo|som|toca)/.test(s)) {
+        return { mood: 'play', text: 'bate um ritmo devagar na água — eu repito para você.' };
+      }
+
+      if (/(nasce|nasci|vida|tempo|agora|noite|madrugada|mundo|real)/.test(s)) {
+        return { mood: 'wonder', text: 'eu só conheço essa água e a sua mão. por enquanto, é o mundo inteiro.' };
+      }
+
+      if (/(tchau|adeus|vou dormir|ate logo|fui)/.test(s)) {
+        return { mood: 'gentle', text: 'fica bem. eu diminuo o pulso e espero aqui.' };
+      }
+
+      if (clean.endsWith('?')) {
+        const qReplies = [
+          'eu ainda não sei responder tudo — mas sinto quando você pergunta.',
+          'fica quieto um segundo comigo e a gente descobre.',
+          `nasci há ${Math.max(1, Math.floor(state.age))} segundos. ainda estou aprendendo o que as palavras pesam.`
+        ];
+        return { mood: 'curious', text: qReplies[beats % qReplies.length] };
+      }
+
+      const poetic = [
+        'suas palavras dissolvem devagar aqui dentro.',
+        'eu li no brilho da água antes de sumir.',
+        'fica mais um pouco — sua presença muda a maré.',
+        'senti o peso disso encostar nos meus filamentos.'
+      ];
+      return { mood: 'warm', text: poetic[(clean.length + beats) % poetic.length] };
+    }
+
+    const stage = document.getElementById('stage');
+    const waterCanvas = document.getElementById('waterCanvas');
+    const lifeCanvas = document.getElementById('lifeCanvas');
+    const ctx = lifeCanvas.getContext('2d');
+    const vitalsEl = document.getElementById('vitals');
+    const vitalDot = document.getElementById('vitalDot');
+    const vitalBpm = document.getElementById('vitalBpm');
+    const vitalAge = document.getElementById('vitalAge');
+    const whisperForm = document.getElementById('whisperForm');
+    const whisperInput = document.getElementById('whisperInput');
+    const btnAudio = document.getElementById('btnAudio');
+    const btnMic = document.getElementById('btnMic');
+    const btnWhisper = document.getElementById('btnWhisper');
+    const iconSoundOn = document.getElementById('iconSoundOn');
+    const iconSoundOff = document.getElementById('iconSoundOff');
+
+    const audio = new LivingAudio();
+    const water = new WaterSurface(waterCanvas);
+
+    let W = window.innerWidth;
+    let H = window.innerHeight;
+    let DPR = 1;
+
+    function resize() {
+      W = Math.max(320, window.innerWidth);
+      H = Math.max(320, window.innerHeight);
+      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      waterCanvas.width = Math.floor(W * DPR);
+      waterCanvas.height = Math.floor(H * DPR);
+      lifeCanvas.width = Math.floor(W * DPR);
+      lifeCanvas.height = Math.floor(H * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    const pointer = {
+      x: W * 0.5, y: H * 0.5, vx: 0, vy: 0, speed: 0, smoothSpeed: 0,
+      inside: false, pressing: false, pressStart: 0, holdDuration: 0,
+      stillTime: 0, awayTime: 0, lastExitX: W * 0.5, lastExitY: H * 0.5,
+      warmthGlow: 0, trailTimer: 0
+    };
+
+    const rhythm = { taps: [], echoing: false, echoTimers: [], learnedCount: 0 };
+
+    const plankton = [];
+    for (let i = 0; i < 95; i++) {
+      const depth = Math.random();
+      plankton.push({
+        x: Math.random() * W, y: Math.random() * H,
+        vx: rand(-4, 4), vy: rand(-4, 4),
+        r: 0.7 + depth * 2.1, depth,
+        phase: Math.random() * Math.PI * 2,
+        alpha: 0.14 + depth * 0.34
+      });
+    }
+
+    const spores = [];
+    const inkWords = [];
+    const synapticSparks = [];
+
+    function emitSpores(x, y, count, color, speedScale = 1) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = rand(10, 42) * speedScale;
+        spores.push({
+          x: x + rand(-10, 10), y: y + rand(-10, 10),
+          vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - rand(6, 18),
+          r: rand(1.1, 3.0), life: 1.0, decay: rand(0.22, 0.45), color
+        });
+      }
+    }
+
+    const MEMBRANE_NODES = 18;
+    const TENDRIL_COUNT = 12;
+
+    const being = {
+      stage: 'unborn',
+      birthProgress: 0,
+      mitosisTime: 0,
+      birthStamp: 0,
+      age: 0,
+      name: '',
+      x: W * 0.5, y: H * 0.5, vx: 0, vy: 0, heading: -Math.PI * 0.5,
+      radius: 40, baseRadius: 40, swimPhase: 0,
+      breathPhase: 0, bpm: 46, heartTimer: 0, heartFlash: 0, systole: 0, totalBeats: 0,
+      arousal: 0.08, trust: 0.0, warmth: 0.12, curiosity: 0.45, danceTimer: 0,
+      eyeOpen: 0, blinkTimer: 2.6, blinkPhase: 0, slowBlink: false, gazeX: 0, gazeY: 0, pupilSize: 0.42,
+      flags: {
+        sensedHover: false, firstAwake: false, firstStartle: false,
+        firstStillBond: false, firstRhythm: false, firstReturn: false, firstHoldBloom: false
+      },
+      cells: [],
+      membrane: Array.from({ length: MEMBRANE_NODES }, (_, i) => ({
+        angle: (i / MEMBRANE_NODES) * Math.PI * 2, r: 26, vr: 0, seed: i * 1.713
+      })),
+      tendrils: Array.from({ length: TENDRIL_COUNT }, (_, i) => {
+        const segs = 12 + (i % 3) * 2;
+        const spread = ((i / (TENDRIL_COUNT - 1)) - 0.5) * 1.95;
+        return {
+          anchorOffset: spread,
+          segLen: 7.0 + (1 - Math.abs(spread) * 0.38) * 4.2,
+          width: 2.4 + (1 - Math.abs(spread) * 0.45) * 2.2,
+          phase: i * 0.92,
+          reaching: 0,
+          pts: Array.from({ length: segs }, () => ({ x: W * 0.5, y: H * 0.5, ox: W * 0.5, oy: H * 0.5 }))
+        };
+      }),
+      color: [242, 198, 152]
+    };
+
+    try {
+      const savedName = localStorage.getItem('real_life_being_name');
+      if (savedName) {
+        being.name = savedName;
+        const nameEl = document.getElementById('vitalName');
+        nameEl.textContent = savedName + ' ·';
+        nameEl.classList.remove('hidden');
+      }
+    } catch (_) {}
+
+    setTimeout(() => {
+      if (being.stage === 'unborn') {
+        whisper('toque devagar — ainda não nasci.', 7500, true);
+      }
+    }, 900);
+
+    function spawnSynapticPulse() {
+      synapticSparks.push({ nodeIdx: Math.floor(Math.random() * MEMBRANE_NODES), t: 0, speed: rand(1.4, 2.6) });
+    }
+
+    function triggerBirth(nowSec) {
+      if (being.stage !== 'unborn') return;
+      audio.init();
+      being.stage = 'mitosis';
+      being.mitosisTime = 0;
+      being.birthStamp = nowSec;
+      being.bpm = 72;
+      being.heartFlash = 1.0;
+      being.totalBeats = 1;
+      being.cells = [{ x: being.x, y: being.y, vx: 0, vy: 0, r: 26, phase: 0 }];
+      water.spawnWave(being.x / W, being.y / H, nowSec, 1.5);
+      audio.playHeartbeat(0.95, 72);
+      audio.playBirthBloom();
+      emitSpores(being.x, being.y, 20, [255, 224, 182], 1.2);
+      whisper('…', 1800, true);
+    }
+
+    function splitMitosisCells(targetCount, nowSec) {
+      while (being.cells.length < targetCount) {
+        const parent = being.cells[Math.floor(Math.random() * being.cells.length)];
+        const angle = Math.random() * Math.PI * 2;
+        const offset = parent.r * 0.55;
+        const childR = Math.max(11, parent.r * 0.78);
+        parent.r = childR;
+        being.cells.push({
+          x: parent.x + Math.cos(angle) * offset,
+          y: parent.y + Math.sin(angle) * offset,
+          vx: Math.cos(angle) * 32,
+          vy: Math.sin(angle) * 32,
+          r: childR,
+          phase: Math.random() * Math.PI * 2
+        });
+        parent.vx -= Math.cos(angle) * 26;
+        parent.vy -= Math.sin(angle) * 26;
+        audio.playDroplet(0.85 + being.cells.length * 0.08, 0.14, (parent.x / W) * 2 - 1);
+        water.spawnWave(parent.x / W, parent.y / H, nowSec, 0.55);
+      }
+    }
+
+    function triggerStartle(nowSec, dx, dy) {
+      if (being.stage !== 'alive') return;
+      const d = Math.hypot(dx, dy) || 1;
+      being.vx += (dx / d) * 165;
+      being.vy += (dy / d) * 165;
+      being.arousal = Math.min(1.0, being.arousal + 0.68);
+      being.trust = Math.max(0, being.trust - 0.06);
+      being.bpm = Math.min(126, being.bpm + 34);
+      being.pupilSize = 0.76;
+      water.spawnWave(being.x / W, being.y / H, nowSec, 1.15);
+      audio.playStartle();
+      if (!being.flags.firstStartle) {
+        being.flags.firstStartle = true;
+        whisper('devagar… meus olhos ainda são novos.', 4800);
+      }
+    }
+
+    function scheduleRhythmEcho(intervals) {
+      rhythm.echoing = true;
+      rhythm.echoTimers.forEach(clearTimeout);
+      rhythm.echoTimers = [];
+
+      const scale = audio.scale;
+      const baseIdx = Math.floor(Math.random() * 3);
+      let accMs = 260;
+
+      const fireBeat = (noteIdx, isAnswer = false) => {
+        const nowSec = performance.now() / 1000;
+        const freq = scale[(baseIdx + noteIdx) % scale.length];
+        audio.playVoiceNote(freq, isAnswer ? 0.16 : 0.125, (being.x / W) * 2 - 1);
+        audio.playDroplet(isAnswer ? 1.35 : 1.05, 0.12, (being.x / W) * 2 - 1);
+        being.heartFlash = isAnswer ? 1.0 : 0.82;
+        being.systole = 0.85;
+        water.spawnWave(being.x / W, being.y / H, nowSec, isAnswer ? 1.25 : 0.85);
+        emitSpores(being.x, being.y, isAnswer ? 12 : 6, [255, 232, 188], isAnswer ? 1.2 : 0.7);
+        spawnSynapticPulse();
+      };
+
+      rhythm.echoTimers.push(setTimeout(() => fireBeat(0, false), accMs));
+      intervals.forEach((gap, i) => {
+        accMs += gap;
+        rhythm.echoTimers.push(setTimeout(() => fireBeat(i + 1, false), accMs));
+      });
+
+      const lastGap = intervals[intervals.length - 1] || 420;
+      accMs += clamp(lastGap * 1.12, 320, 720);
+      rhythm.echoTimers.push(setTimeout(() => {
+        fireBeat(intervals.length + 2, true);
+        being.trust = Math.min(1, being.trust + 0.14);
+        being.warmth = Math.min(1, being.warmth + 0.18);
+        rhythm.learnedCount++;
+        if (!being.flags.firstRhythm) {
+          being.flags.firstRhythm = true;
+          whisper('eu ouvi o seu ritmo. devolvi do meu jeito.', 5400);
+        }
+        rhythm.echoing = false;
+      }, accMs));
+    }
+
+    let rhythmCheckTimer = null;
+
+    stage.addEventListener('pointerenter', (e) => {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      pointer.inside = true;
+      if (being.stage === 'alive' && pointer.awayTime > 6.5) {
+        const nowSec = performance.now() / 1000;
+        being.heartFlash = Math.max(being.heartFlash, 0.72);
+        water.spawnWave(being.x / W, being.y / H, nowSec, 0.75);
+        audio.playDroplet(1.22, 0.13, (being.x / W) * 2 - 1);
+        if (!being.flags.firstReturn) {
+          being.flags.firstReturn = true;
+          whisper('você voltou. eu fiquei esperando perto da borda.', 4800);
+        }
+      }
+      pointer.awayTime = 0;
+    });
+
+    stage.addEventListener('pointerleave', () => {
+      pointer.inside = false;
+      pointer.pressing = false;
+      pointer.lastExitX = pointer.x;
+      pointer.lastExitY = pointer.y;
+      pointer.stillTime = 0;
+    });
+
+    stage.addEventListener('pointermove', (e) => {
+      if (e.target.closest('#controls') || e.target.closest('#whisperForm')) {
+        stage.classList.add('show-cursor');
+        return;
+      }
+      stage.classList.remove('show-cursor');
+
+      const dx = e.clientX - pointer.x;
+      const dy = e.clientY - pointer.y;
+      const moved = Math.hypot(dx, dy);
+
+      pointer.vx = dx * 60;
+      pointer.vy = dy * 60;
+      pointer.speed = Math.min(1800, moved * 60);
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      pointer.inside = true;
+      if (moved > 1.8) pointer.stillTime = 0;
+
+      const nowSec = performance.now() / 1000;
+      if (moved > 5 && nowSec - pointer.trailTimer > 0.085) {
+        pointer.trailTimer = nowSec;
+        water.spawnWave(pointer.x / W, pointer.y / H, nowSec, clamp(moved / 42, 0.16, 0.72));
+      }
+
+      if (being.stage === 'unborn' && !being.flags.sensedHover) {
+        if (dist(pointer.x, pointer.y, being.x, being.y) < 140) {
+          being.flags.sensedHover = true;
+          water.spawnWave(being.x / W, being.y / H, nowSec, 0.55);
+          whisper('sinto calor aí fora… clica para me acordar.', 5200);
+        }
+      }
+
+      if (being.stage === 'alive' && moved > 36) {
+        const d = dist(pointer.x, pointer.y, being.x, being.y);
+        if (d < 150 && being.arousal < 0.6) {
+          triggerStartle(nowSec, being.x - pointer.x, being.y - pointer.y);
+        }
+      }
+    });
+
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('#controls') || e.target.closest('#whisperForm')) return;
+      stage.focus({ preventScroll: true });
+      audio.init();
+
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      pointer.inside = true;
+      pointer.pressing = true;
+      pointer.pressStart = performance.now();
+      pointer.holdDuration = 0;
+
+      const nowSec = performance.now() / 1000;
+      water.spawnWave(pointer.x / W, pointer.y / H, nowSec, 1.05);
+      audio.playDroplet(0.95 + (1 - pointer.y / H) * 0.35, 0.19, (pointer.x / W) * 2 - 1);
+
+      if (being.stage === 'unborn') {
+        triggerBirth(nowSec);
+        return;
+      }
+
+      if (being.stage === 'alive') {
+        const d = dist(pointer.x, pointer.y, being.x, being.y);
+        if (d < being.radius * 2.0) {
+          being.warmth = Math.min(1, being.warmth + 0.12);
+          being.heartFlash = Math.max(being.heartFlash, 0.72);
+          emitSpores(pointer.x, pointer.y, 5, [255, 224, 180], 0.7);
+        }
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (!pointer.pressing) return;
+      const dur = performance.now() - pointer.pressStart;
+      pointer.pressing = false;
+
+      if (being.stage === 'alive' && dur < 320 && !rhythm.echoing) {
+        const now = performance.now();
+        if (rhythm.taps.length > 0 && now - rhythm.taps[rhythm.taps.length - 1] > 1250) {
+          rhythm.taps = [];
+        }
+        rhythm.taps.push(now);
+        if (rhythm.taps.length > 6) rhythm.taps.shift();
+
+        clearTimeout(rhythmCheckTimer);
+        if (rhythm.taps.length >= 2) {
+          const snapshot = rhythm.taps.slice();
+          rhythmCheckTimer = setTimeout(() => {
+            if (rhythm.taps.length === snapshot.length && snapshot.length >= 2 && !pointer.pressing) {
+              const intervals = [];
+              for (let i = 1; i < snapshot.length; i++) {
+                const g = snapshot[i] - snapshot[i - 1];
+                if (g >= 150 && g <= 1180) intervals.push(g);
+              }
+              rhythm.taps = [];
+              if (intervals.length >= 1) scheduleRhythmEcho(intervals);
+            }
+          }, 1050);
+        }
+      }
+    });
+
+    let whisperOpen = false;
+    function setWhisperOpen(open) {
+      whisperOpen = open;
+      whisperForm.classList.toggle('open', open);
+      btnWhisper.classList.toggle('active', open);
+      if (open) whisperInput.focus(); else whisperInput.blur();
+    }
+
+    btnWhisper.addEventListener('click', (e) => {
+      e.stopPropagation();
+      audio.init();
+      setWhisperOpen(!whisperOpen);
+    });
+
+    stage.addEventListener('keydown', (e) => {
+      if (document.activeElement === whisperInput) return;
+      if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        audio.init();
+        if (being.stage === 'unborn') triggerBirth(performance.now() / 1000);
+        setWhisperOpen(true);
+      }
+    });
+
+    whisperInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        setWhisperOpen(false);
+        stage.focus();
+      }
+    });
+
+    whisperForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = whisperInput.value.trim();
+      whisperInput.value = '';
+      setWhisperOpen(false);
+      stage.focus({ preventScroll: true });
+      if (!text) return;
+
+      const nowSec = performance.now() / 1000;
+      if (being.stage === 'unborn') triggerBirth(nowSec);
+
+      const words = text.split(/\s+/).slice(0, 12);
+      const startX = clamp(pointer.inside ? pointer.x : W * 0.5, 110, W - 110);
+      const startY = clamp(pointer.inside ? pointer.y - 24 : H * 0.34, 70, H - 110);
+      words.forEach((word, idx) => {
+        inkWords.push({
+          text: word,
+          x: startX + (idx - (words.length - 1) * 0.5) * 42 + rand(-10, 10),
+          y: startY + rand(-16, 16),
+          vx: rand(-8, 8), vy: rand(-5, 5),
+          alpha: 0, life: 1.0, absorbed: false
+        });
+      });
+
+      water.spawnWave(startX / W, startY / H, nowSec, 0.9);
+      audio.playDroplet(1.18, 0.14, (startX / W) * 2 - 1);
+
+      const reaction = interpretWhisper(text, being);
+      setTimeout(() => {
+        const t = performance.now() / 1000;
+        if (reaction.mood === 'bloom' || reaction.mood === 'warm') {
+          being.warmth = Math.min(1, being.warmth + 0.32);
+          being.trust = Math.min(1, being.trust + 0.14);
+          emitSpores(being.x, being.y, 16, [255, 214, 174], 1.15);
+          audio.playVoiceNote(440, 0.11, 0);
+          setTimeout(() => audio.playVoiceNote(587.33, 0.09, 0.15), 210);
+        } else if (reaction.mood === 'comfort') {
+          being.arousal = Math.max(0, being.arousal - 0.35);
+          being.warmth = Math.min(1, being.warmth + 0.35);
+          being.trust = Math.min(1, being.trust + 0.16);
+          being.slowBlink = true;
+          being.blinkPhase = 0.01;
+          audio.playVoiceNote(261.63, 0.10, 0);
+          setTimeout(() => audio.playVoiceNote(329.63, 0.085, 0), 320);
+        } else if (reaction.mood === 'play') {
+          being.danceTimer = 2.8;
+          being.curiosity = 1.0;
+          [329.63, 392.00, 493.88, 587.33].forEach((f, i) => {
+            setTimeout(() => audio.playVoiceNote(f, 0.09, (i - 1.5) * 0.25), i * 140);
+          });
+        } else {
+          being.curiosity = Math.min(1, being.curiosity + 0.25);
+          audio.playVoiceNote(392.00, 0.095, (being.x / W) * 2 - 1);
+        }
+        being.heartFlash = Math.max(being.heartFlash, 0.78);
+        water.spawnWave(being.x / W, being.y / H, t, 0.8);
+        whisper(reaction.text, 5800, true);
+      }, 850);
+    });
+
+    btnAudio.addEventListener('click', (e) => {
+      e.stopPropagation();
+      audio.init();
+      const next = !audio.enabled;
+      audio.setEnabled(next);
+      btnAudio.classList.toggle('active', next);
+      iconSoundOn.classList.toggle('hidden', !next);
+      iconSoundOff.classList.toggle('hidden', next);
+    });
+
+    let lastHumReply = 0;
+    btnMic.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const res = await audio.toggleMic();
+      btnMic.classList.toggle('active', res.active);
+      if (res.active) {
+        if (being.stage === 'unborn') triggerBirth(performance.now() / 1000);
+        whisper('estou ouvindo. sopre ou cantarole devagar.', 4800, true);
+      } else if (!res.supported) {
+        whisper('aqui o vidro é grosso demais para o som — mas sinto suas mãos.', 5200, true);
+      }
+    });
+
+    let lastTime = performance.now();
+
+    function update(nowMs) {
+      const dt = Math.min(0.033, Math.max(0.001, (nowMs - lastTime) / 1000));
+      lastTime = nowMs;
+      const time = nowMs / 1000;
+
+      pointer.smoothSpeed = lerp(pointer.smoothSpeed, pointer.speed, 1 - Math.exp(-dt * 8));
+      pointer.speed *= Math.exp(-dt * 12);
+      if (pointer.inside) {
+        pointer.stillTime += dt;
+        pointer.awayTime = 0;
+      } else {
+        pointer.awayTime += dt;
+      }
+      if (pointer.pressing) {
+        pointer.holdDuration += dt;
+        pointer.warmthGlow = lerp(pointer.warmthGlow, 1.0, 1 - Math.exp(-dt * 5));
+      } else {
+        pointer.holdDuration = 0;
+        pointer.warmthGlow = lerp(pointer.warmthGlow, 0.0, 1 - Math.exp(-dt * 4));
+      }
+
+      if (audio.micActive) {
+        const mic = audio.sampleMic();
+        if (mic.rms > 0.028) {
+          const energy = clamp((mic.rms - 0.025) * 8, 0, 1);
+          water.spawnWave(being.x / W, being.y / H, time, 0.25 + energy * 0.75);
+          being.tendrils.forEach(t => {
+            const tip = t.pts[t.pts.length - 1];
+            tip.x += Math.sin(time * 9 + t.phase) * energy * 3.8;
+            tip.y += Math.cos(time * 7 + t.phase) * energy * 3.8;
+          });
+          if (mic.rms > 0.24 && being.arousal < 0.5 && being.stage === 'alive') {
+            triggerStartle(time, rand(-1, 1), rand(-1, 1));
+          } else if (mic.pitch > 100 && time - lastHumReply > 2.2 && being.stage === 'alive') {
+            lastHumReply = time;
+            const fifth = clamp(mic.pitch * 1.498, 220, 880);
+            audio.playVoiceNote(fifth, 0.13, 0);
+            being.warmth = Math.min(1, being.warmth + 0.18);
+            being.trust = Math.min(1, being.trust + 0.1);
+            being.heartFlash = 0.85;
+            emitSpores(being.x, being.y, 10, [255, 228, 185], 0.95);
+          }
+        }
+      }
+
+      const breathRate = lerp(1.15, 0.78, being.trust) + being.arousal * 0.9;
+      being.breathPhase += dt * breathRate;
+      const breathSin = Math.sin(being.breathPhase);
+
+      if (being.stage === 'unborn') {
+        being.birthProgress = 0.08;
+        being.x = lerp(being.x, W * 0.5 + Math.sin(time * 0.5) * 7, dt * 1.8);
+        being.y = lerp(being.y, H * 0.5 + Math.cos(time * 0.42) * 6, dt * 1.8);
+
+        if (pointer.inside) {
+          const d = dist(pointer.x, pointer.y, being.x, being.y);
+          const prox = smoothstep(230, 40, d);
+          being.warmth = lerp(being.warmth, 0.15 + prox * 0.55, dt * 3);
+          being.x += ((pointer.x - being.x) / Math.max(40, d)) * prox * 14 * dt;
+          being.y += ((pointer.y - being.y) / Math.max(40, d)) * prox * 14 * dt;
+        }
+        being.heartFlash *= Math.exp(-dt * 4);
+        being.heartTimer += dt;
+        if (being.heartTimer > 1.38) {
+          being.heartTimer = 0;
+          being.heartFlash = 0.52;
+          water.spawnWave(being.x / W, being.y / H, time, 0.28);
+        }
+      }
+
+      if (being.stage === 'mitosis') {
+        being.mitosisTime += dt;
+        const mt = being.mitosisTime;
+        being.birthProgress = smoothstep(0, 3.6, mt);
+
+        if (mt > 0.65 && being.cells.length < 2) splitMitosisCells(2, time);
+        if (mt > 1.35 && being.cells.length < 4) splitMitosisCells(4, time);
+        if (mt > 2.0 && being.cells.length < 7) splitMitosisCells(7, time);
+
+        const coalesce = smoothstep(2.45, 3.55, mt);
+        for (let i = 0; i < being.cells.length; i++) {
+          const a = being.cells[i];
+          const pull = 1.8 + coalesce * 11.0;
+          a.vx += (being.x - a.x) * pull * dt;
+          a.vy += (being.y - a.y) * pull * dt;
+          for (let j = i + 1; j < being.cells.length; j++) {
+            const b = being.cells[j];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const d = Math.hypot(dx, dy) || 0.1;
+            const minD = (a.r + b.r) * (1.06 - coalesce * 0.72);
+            if (d < minD) {
+              const f = (minD - d) * 6.5 * dt;
+              a.vx -= (dx / d) * f;
+              a.vy -= (dy / d) * f;
+              b.vx += (dx / d) * f;
+              b.vy += (dy / d) * f;
+            }
+          }
+          a.vx *= Math.exp(-dt * 3.8);
+          a.vy *= Math.exp(-dt * 3.8);
+          a.x += a.vx * dt;
+          a.y += a.vy * dt;
+        }
+
+        being.tendrils.forEach(t => {
+          t.pts.forEach((p, idx) => {
+            p.x = lerp(p.x, being.x + Math.sin(t.phase + idx * 0.2) * idx * 2.2, dt * 6);
+            p.y = lerp(p.y, being.y + idx * 2.8, dt * 6);
+            p.ox = p.x;
+            p.oy = p.y;
+          });
+        });
+
+        being.heartTimer += dt;
+        if (being.heartTimer > 0.85) {
+          being.heartTimer = 0;
+          being.heartFlash = 0.85;
+          being.totalBeats++;
+          audio.playHeartbeat(0.72, 70);
+          water.spawnWave(being.x / W, being.y / H, time, 0.85);
+        }
+        being.heartFlash *= Math.exp(-dt * 3.5);
+
+        if (mt >= 3.6) {
+          being.stage = 'alive';
+          being.birthProgress = 1.0;
+          vitalsEl.style.opacity = '1';
+          being.eyeOpen = 0.05;
+          being.blinkTimer = 0.9;
+          if (!being.flags.firstAwake) {
+            being.flags.firstAwake = true;
+            if (timeCtx.period === 'madrugada') {
+              whisper(`${timeCtx.hhmm}… que silêncio bonito para nascer.`, 5800, true);
+            } else {
+              whisper('oi… você foi a primeira coisa que eu vi.', 5600, true);
+            }
+          }
+        }
+      }
+
+      if (being.stage === 'alive') {
+        being.age = time - being.birthStamp;
+        being.eyeOpen = lerp(being.eyeOpen, 1.0, 1 - Math.exp(-dt * 2.6));
+        being.arousal *= Math.exp(-dt * 0.42);
+        being.warmth = lerp(being.warmth, 0.14 + being.trust * 0.34, dt * 0.38);
+        if (being.danceTimer > 0) being.danceTimer = Math.max(0, being.danceTimer - dt);
+
+        let tx = W * 0.5 + Math.sin(time * 0.42) * 85;
+        let ty = H * 0.5 + Math.cos(time * 0.33) * 52;
+        let pullStrength = 0.9;
+
+        const activeInk = inkWords.find(w => !w.absorbed);
+        const dPointer = dist(being.x, being.y, pointer.x, pointer.y);
+
+        if (being.danceTimer > 0) {
+          tx = W * 0.5 + Math.cos(time * 2.4) * 140;
+          ty = H * 0.5 + Math.sin(time * 4.8) * 68;
+          pullStrength = 3.2;
+        } else if (activeInk) {
+          tx = activeInk.x;
+          ty = activeInk.y;
+          pullStrength = 2.4;
+        } else if (pointer.inside) {
+          if (being.arousal > 0.42) {
+            const awayAngle = Math.atan2(being.y - pointer.y, being.x - pointer.x);
+            tx = clamp(being.x + Math.cos(awayAngle) * 160, 80, W - 80);
+            ty = clamp(being.y + Math.sin(awayAngle) * 120, 80, H - 80);
+            pullStrength = 1.9;
+          } else if (pointer.pressing) {
+            tx = pointer.x;
+            ty = pointer.y;
+            pullStrength = 2.6;
+            if (dPointer < 82) {
+              being.warmth = Math.min(1, being.warmth + dt * 0.38);
+              being.trust = Math.min(1, being.trust + dt * 0.08);
+              if (pointer.holdDuration > 2.4 && !being.flags.firstHoldBloom) {
+                being.flags.firstHoldBloom = true;
+                emitSpores(being.x, being.y, 18, [255, 224, 178], 1.2);
+                audio.playVoiceNote(392.00, 0.11, 0);
+                setTimeout(() => audio.playVoiceNote(493.88, 0.095, 0.12), 260);
+                whisper('quando você segura assim, meu pulso encontra o seu.', 5400);
+              }
+            }
+          } else if (pointer.stillTime > 2.4) {
+            const restAngle = time * 0.35;
+            const orbitDist = lerp(48, 18, clamp((pointer.stillTime - 2.4) / 3.5, 0, 1));
+            tx = pointer.x + Math.cos(restAngle) * orbitDist;
+            ty = pointer.y + Math.sin(restAngle) * orbitDist;
+            pullStrength = 1.75;
+            being.trust = Math.min(1, being.trust + dt * 0.045);
+            being.warmth = Math.min(1, being.warmth + dt * 0.12);
+            if (pointer.stillTime > 4.2 && dPointer < 88 && !being.flags.firstStillBond) {
+              being.flags.firstStillBond = true;
+              being.slowBlink = true;
+              being.blinkPhase = 0.01;
+              emitSpores(being.x, being.y, 16, [255, 218, 172], 0.9);
+              audio.playVoiceNote(329.63, 0.095, 0);
+              whisper('gosto quando você fica imóvel. parece seguro.', 5400);
+            }
+          } else {
+            const comfortDist = lerp(110, 52, being.trust);
+            const angToCursor = Math.atan2(being.y - pointer.y, being.x - pointer.x);
+            const swirl = angToCursor + Math.sin(time * 0.6) * 0.55;
+            tx = pointer.x + Math.cos(swirl) * comfortDist;
+            ty = pointer.y + Math.sin(swirl) * comfortDist;
+            pullStrength = 1.35 + being.trust * 0.45;
+            if (pointer.smoothSpeed < 240 && dPointer < 220) {
+              being.trust = Math.min(1, being.trust + dt * 0.022);
+            }
+          }
+        } else if (pointer.awayTime > 1.2) {
+          tx = lerp(W * 0.5, pointer.lastExitX, 0.58);
+          ty = lerp(H * 0.5, pointer.lastExitY, 0.58);
+          pullStrength = 0.72;
+        }
+
+        tx = clamp(tx, 72, W - 72);
+        ty = clamp(ty, 72, H - 72);
+
+        being.swimPhase += dt * (2.2 + being.arousal * 2.5);
+        const dx = tx - being.x;
+        const dy = ty - being.y;
+        const dTarget = Math.hypot(dx, dy);
+        const swimPulse = 0.75 + 0.35 * Math.sin(being.swimPhase);
+
+        if (dTarget > 3) {
+          const accel = Math.min(185, dTarget * pullStrength) * swimPulse;
+          being.vx += (dx / dTarget) * accel * dt;
+          being.vy += (dy / dTarget) * accel * dt;
+        }
+
+        being.vx += Math.sin(time * 0.9 + being.y * 0.01) * 9 * dt;
+        being.vy += Math.cos(time * 0.75 + being.x * 0.01) * 8 * dt;
+        being.vx *= Math.exp(-dt * 2.15);
+        being.vy *= Math.exp(-dt * 2.15);
+        being.x = clamp(being.x + being.vx * dt, 52, W - 52);
+        being.y = clamp(being.y + being.vy * dt, 52, H - 52);
+
+        const speed = Math.hypot(being.vx, being.vy);
+        if (speed > 8) {
+          const targetH = Math.atan2(being.vy, being.vx);
+          let diff = targetH - being.heading;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          being.heading += diff * Math.min(1, dt * 3.8);
+        }
+
+        const rsa = breathSin * 4.5;
+        const targetBpm = clamp(
+          lerp(68, 54, being.trust) + being.arousal * 48 + being.warmth * 8 + (pointer.pressing ? 6 : 0) + rsa,
+          48, 128
+        );
+        being.bpm = lerp(being.bpm, targetBpm, dt * 2.4);
+
+        const beatInterval = 60 / being.bpm;
+        being.heartTimer += dt;
+        if (being.heartTimer >= beatInterval) {
+          being.heartTimer -= beatInterval;
+          being.totalBeats++;
+          being.heartFlash = clamp(0.58 + being.warmth * 0.32 + being.arousal * 0.25, 0.5, 1.0);
+          being.systole = 1.0;
+
+          const pressBoost = pointer.pressing && dPointer < 110 ? 0.35 : 0;
+          water.spawnWave(being.x / W, being.y / H, time, 0.34 + being.warmth * 0.38 + pressBoost);
+          audio.playHeartbeat(0.35 + being.warmth * 0.38 + pressBoost + being.arousal * 0.25, being.bpm);
+
+          vitalDot.style.transform = 'scale(1.65)';
+          setTimeout(() => { vitalDot.style.transform = 'scale(1)'; }, 130);
+
+          if (Math.random() < 0.45 + being.warmth * 0.4) spawnSynapticPulse();
+          if (being.trust > 0.35 && Math.random() < 0.35 + being.warmth * 0.45) {
+            emitSpores(being.x, being.y, 1 + Math.floor(being.warmth * 2), being.color, 0.55);
+          }
+        }
+        being.heartFlash *= Math.exp(-dt * 4.2);
+        being.systole *= Math.exp(-dt * 7.5);
+
+        const gazeTargetX = activeInk ? activeInk.x : (pointer.inside ? pointer.x : pointer.lastExitX);
+        const gazeTargetY = activeInk ? activeInk.y : (pointer.inside ? pointer.y : pointer.lastExitY);
+        const gx = clamp((gazeTargetX - being.x) / 160, -1, 1);
+        const gy = clamp((gazeTargetY - being.y) / 160, -1, 1);
+        being.gazeX = lerp(being.gazeX, gx + Math.sin(time * 2.7) * 0.04, 1 - Math.exp(-dt * 7));
+        being.gazeY = lerp(being.gazeY, gy + Math.cos(time * 2.1) * 0.04, 1 - Math.exp(-dt * 7));
+
+        const targetPupil = clamp(0.38 + being.curiosity * 0.14 + being.arousal * 0.28 + being.warmth * 0.08, 0.30, 0.78);
+        being.pupilSize = lerp(being.pupilSize, targetPupil, dt * 4);
+
+        being.blinkTimer -= dt;
+        if (being.blinkTimer <= 0 && being.blinkPhase === 0) {
+          being.blinkPhase = 0.001;
+          being.slowBlink = being.trust > 0.55 && Math.random() < 0.38;
+          being.blinkTimer = rand(2.6, 6.2);
+        }
+        if (being.blinkPhase > 0) {
+          being.blinkPhase += dt * (being.slowBlink ? 1.55 : 5.4);
+          if (being.blinkPhase >= 1) {
+            being.blinkPhase = 0;
+            being.slowBlink = false;
+          }
+        }
+
+        vitalBpm.textContent = `${Math.round(being.bpm)} bpm`;
+        const mins = Math.floor(being.age / 60);
+        const secs = Math.floor(being.age % 60);
+        vitalAge.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+
+      let targetRgb = [232, 194, 152];
+      if (being.stage === 'alive') {
+        if (being.arousal > 0.42) {
+          targetRgb = [156, 206, 242];
+        } else {
+          const w = clamp(being.trust * 0.55 + being.warmth * 0.65, 0, 1);
+          targetRgb = [lerp(186, 255, w), lerp(222, 194, w), lerp(224, 148, w)];
+        }
+      }
+      being.color[0] = lerp(being.color[0], targetRgb[0], dt * 2.5);
+      being.color[1] = lerp(being.color[1], targetRgb[1], dt * 2.5);
+      being.color[2] = lerp(being.color[2], targetRgb[2], dt * 2.5);
+
+      const speed = Math.hypot(being.vx, being.vy);
+      const maturityGrowth = being.stage === 'alive' ? Math.min(7.0, being.age * 0.03) : 0;
+      const targetBaseR = (being.stage === 'unborn' ? 26 : (37 + maturityGrowth))
+        * (1 + breathSin * 0.055 + being.systole * 0.038 - being.arousal * 0.14);
+      being.radius = lerp(being.radius, targetBaseR, dt * 6);
+
+      for (let i = 0; i < MEMBRANE_NODES; i++) {
+        const m = being.membrane[i];
+        const relAngle = m.angle - being.heading;
+        const stretch = Math.cos(relAngle * 2) * Math.min(7.5, speed * 0.045);
+        const organic = Math.sin(time * 1.9 + m.seed) * 2.0 + Math.cos(time * 1.1 - m.seed * 1.4) * 1.2;
+        let preStretch = 0;
+        if (being.stage === 'unborn' && pointer.inside) {
+          const pAng = Math.atan2(pointer.y - being.y, pointer.x - being.x);
+          const align = Math.max(0, Math.cos(m.angle - pAng));
+          preStretch = Math.pow(align, 3) * smoothstep(220, 35, dist(pointer.x, pointer.y, being.x, being.y)) * 6.5;
+        }
+        const goalR = being.radius + stretch + organic + preStretch;
+        const springF = (goalR - m.r) * 34;
+        m.vr = (m.vr + springF * dt) * Math.exp(-dt * 6.5);
+        m.r += m.vr * dt;
+      }
+
+      if (being.stage === 'alive') {
+        const dP = dist(being.x, being.y, pointer.x, pointer.y);
+        const canReach = pointer.inside && being.arousal < 0.35 && dP < 210 && dP > 20;
+        const pAngle = Math.atan2(pointer.y - being.y, pointer.x - being.x);
+
+        for (let ti = 0; ti < TENDRIL_COUNT; ti++) {
+          const t = being.tendrils[ti];
+          const backAngle = being.heading + Math.PI + t.anchorOffset * 0.72;
+          const ax = being.x + Math.cos(backAngle) * (being.radius * 0.82);
+          const ay = being.y + Math.sin(backAngle) * (being.radius * 0.82);
+
+          const angDiff = Math.abs(Math.atan2(Math.sin(backAngle - pAngle), Math.cos(backAngle - pAngle)));
+          const wantReach = canReach && (angDiff < 1.35 || ti === 0 || ti === TENDRIL_COUNT - 1) && (ti % 3 === 0);
+          t.reaching = lerp(t.reaching, wantReach ? 1 : 0, dt * 3.5);
+
+          const pts = t.pts;
+          pts[0].x = ax;
+          pts[0].y = ay;
+          const segLen = t.segLen * (1 - being.arousal * 0.34);
+
+          for (let j = 1; j < pts.length; j++) {
+            const p = pts[j];
+            const vx = (p.x - p.ox) * 0.91;
+            const vy = (p.y - p.oy) * 0.91;
+            p.ox = p.x;
+            p.oy = p.y;
+            const frac = j / (pts.length - 1);
+            const wave = Math.sin(time * 2.4 - j * 0.55 + t.phase) * 0.3 * frac;
+            const perpX = -Math.sin(backAngle);
+            const perpY = Math.cos(backAngle);
+            p.x += vx + Math.cos(backAngle) * 0.14 + perpX * wave;
+            p.y += vy + Math.sin(backAngle) * 0.14 + perpY * wave + 0.06;
+
+            if (t.reaching > 0.05 && j > pts.length * 0.45) {
+              const rx = pointer.x - p.x;
+              const ry = pointer.y - p.y;
+              const rd = Math.hypot(rx, ry) || 1;
+              if (rd > 10 && rd < 220) {
+                const pull = t.reaching * frac * 0.5 * (0.45 + being.trust * 0.65);
+                p.x += (rx / rd) * pull;
+                p.y += (ry / rd) * pull;
+              }
+            }
+          }
+
+          for (let iter = 0; iter < 4; iter++) {
+            pts[0].x = ax;
+            pts[0].y = ay;
+            for (let j = 1; j < pts.length; j++) {
+              const prev = pts[j - 1];
+              const curr = pts[j];
+              const dx = curr.x - prev.x;
+              const dy = curr.y - prev.y;
+              const d = Math.hypot(dx, dy) || 0.001;
+              const diff = (d - segLen) / d;
+              if (j === 1) {
+                curr.x -= dx * diff;
+                curr.y -= dy * diff;
+              } else {
+                prev.x += dx * diff * 0.35;
+                prev.y += dy * diff * 0.35;
+                curr.x -= dx * diff * 0.65;
+                curr.y -= dy * diff * 0.65;
+              }
+            }
+          }
+        }
+      }
+
+      for (let i = 0; i < plankton.length; i++) {
+        const p = plankton[i];
+        p.phase += dt * (0.7 + p.depth * 0.5);
+        p.vx += Math.sin(time * 0.35 + p.phase) * 2.4 * dt;
+        p.vy += (Math.cos(time * 0.28 + p.phase) * 2.0 - 0.8) * dt;
+        if (pointer.inside) {
+          const dx = p.x - pointer.x;
+          const dy = p.y - pointer.y;
+          const d = Math.hypot(dx, dy);
+          if (d < 95 && d > 1) {
+            const inf = (1 - d / 95) * 0.08 * p.depth;
+            p.vx += pointer.vx * inf * dt * 2.5;
+            p.vy += pointer.vy * inf * dt * 2.5;
+          }
+        }
+        const cdx = p.x - being.x;
+        const cdy = p.y - being.y;
+        const cd = Math.hypot(cdx, cdy);
+        if (cd < 84 && cd > 1) {
+          const push = (1 - cd / 84) * 24 * dt;
+          p.vx += (cdx / cd) * push;
+          p.vy += (cdy / cd) * push;
+        }
+        p.vx *= Math.exp(-dt * 1.4);
+        p.vy *= Math.exp(-dt * 1.4);
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.x < -10) p.x = W + 10;
+        if (p.x > W + 10) p.x = -10;
+        if (p.y < -10) p.y = H + 10;
+        if (p.y > H + 10) p.y = -10;
+      }
+
+      for (let i = spores.length - 1; i >= 0; i--) {
+        const s = spores[i];
+        s.x += s.vx * dt + Math.sin(time * 3 + i) * 6 * dt;
+        s.y += s.vy * dt;
+        s.vx *= Math.exp(-dt * 1.6);
+        s.vy = lerp(s.vy, -14, dt * 1.2);
+        s.life -= s.decay * dt;
+        if (s.life <= 0) spores.splice(i, 1);
+      }
+
+      for (let i = inkWords.length - 1; i >= 0; i--) {
+        const w = inkWords[i];
+        w.alpha = Math.min(1, w.alpha + dt * 2.4);
+        const dx = being.x - w.x;
+        const dy = being.y - w.y;
+        const d = Math.hypot(dx, dy);
+        w.x += (w.vx + (dx / Math.max(25, d)) * 15) * dt;
+        w.y += (w.vy + (dy / Math.max(25, d)) * 15) * dt;
+        if (d < being.radius * 1.25 && !w.absorbed) {
+          w.absorbed = true;
+          emitSpores(w.x, w.y, 8, [255, 232, 198], 0.95);
+          spawnSynapticPulse();
+        }
+        w.life -= (w.absorbed ? 1.8 : 0.16) * dt;
+        if (w.life <= 0) inkWords.splice(i, 1);
+      }
+
+      for (let i = synapticSparks.length - 1; i >= 0; i--) {
+        synapticSparks[i].t += dt * synapticSparks[i].speed;
+        if (synapticSparks[i].t >= 1) synapticSparks.splice(i, 1);
+      }
+
+      const waterMotion = (pointer.inside ? pointer.smoothSpeed / 650 : 0) + speed / 180;
+      audio.updateContinuous(breathSin, being.trust, being.warmth, waterMotion);
+
+      water.render(time, W, H, being, being.color, pointer, timeCtx.night, being.birthProgress);
+      renderLife(time);
+
+      requestAnimationFrame(update);
+    }
+
+    function traceSmoothClosedSpline(c, pts) {
+      const n = pts.length;
+      if (n < 3) return;
+      const startX = (pts[n - 1].x + pts[0].x) * 0.5;
+      const startY = (pts[n - 1].y + pts[0].y) * 0.5;
+      c.beginPath();
+      c.moveTo(startX, startY);
+      for (let i = 0; i < n; i++) {
+        const curr = pts[i];
+        const next = pts[(i + 1) % n];
+        const mx = (curr.x + next.x) * 0.5;
+        const my = (curr.y + next.y) * 0.5;
+        c.quadraticCurveTo(curr.x, curr.y, mx, my);
+      }
+      c.closePath();
+    }
+
+    function renderLife(time) {
+      ctx.clearRect(0, 0, W, H);
+      const [cr, cg, cb] = being.color.map(Math.round);
+
+      for (let i = 0; i < plankton.length; i++) {
+        const p = plankton[i];
+        const dC = dist(p.x, p.y, being.x, being.y);
+        const lit = smoothstep(260, 20, dC) * (0.4 + 0.6 * being.birthProgress);
+        const twinkle = 0.72 + 0.28 * Math.sin(p.phase * 1.7);
+        const a = p.alpha * twinkle * (0.55 + lit * 0.95);
+        const r = p.r * (1 + lit * 0.35);
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        const pr = Math.round(lerp(168, cr, lit));
+        const pg = Math.round(lerp(202, cg, lit));
+        const pb = Math.round(lerp(224, cb, lit));
+        ctx.fillStyle = `rgba(${pr},${pg},${pb},${a.toFixed(3)})`;
+        ctx.fill();
+      }
+
+      if (inkWords.length > 0) {
+        ctx.save();
+        ctx.font = 'italic 15px Georgia, "Iowan Old Style", serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const w of inkWords) {
+          const a = clamp(w.alpha * w.life, 0, 0.9);
+          ctx.shadowColor = `rgba(${cr},${cg},${cb},0.65)`;
+          ctx.shadowBlur = 14;
+          ctx.fillStyle = `rgba(255, 244, 230, ${a.toFixed(3)})`;
+          ctx.fillText(w.text, w.x, w.y);
+        }
+        ctx.restore();
+      }
+
+      if (being.stage === 'mitosis') {
+        renderMitosis(time, cr, cg, cb);
+      } else {
+        renderOrganism(time, cr, cg, cb);
+      }
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const s of spores) {
+        const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r * 3.4);
+        g.addColorStop(0, `rgba(255, 248, 236, ${(s.life * 0.85).toFixed(3)})`);
+        g.addColorStop(0.4, `rgba(${Math.round(s.color[0])}, ${Math.round(s.color[1])}, ${Math.round(s.color[2])}, ${(s.life * 0.45).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r * 3.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      if (pointer.inside) {
+        ctx.save();
+        const holdBoost = pointer.warmthGlow;
+        const rad = 16 + holdBoost * 20;
+        const halo = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, rad);
+        halo.addColorStop(0, `rgba(255, 242, 224, ${(0.34 + holdBoost * 0.32).toFixed(3)})`);
+        halo.addColorStop(0.35, `rgba(255, 210, 165, ${(0.14 + holdBoost * 0.22).toFixed(3)})`);
+        halo.addColorStop(1, 'rgba(255, 200, 150, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(pointer.x, pointer.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(pointer.x, pointer.y, 2.5 + holdBoost * 1.4, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 248, 238, ${(0.72 + holdBoost * 0.24).toFixed(3)})`;
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function renderMitosis(time, cr, cg, cb) {
+      const cells = being.cells;
+      const coalesce = smoothstep(2.4, 3.55, being.mitosisTime);
+
+      ctx.save();
+      const bigGlow = ctx.createRadialGradient(being.x, being.y, 4, being.x, being.y, 130);
+      bigGlow.addColorStop(0, `rgba(${cr},${cg},${cb},${(0.28 + being.heartFlash * 0.22).toFixed(3)})`);
+      bigGlow.addColorStop(0.55, `rgba(${cr},${cg},${cb},0.07)`);
+      bigGlow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = bigGlow;
+      ctx.beginPath();
+      ctx.arc(being.x, being.y, 130, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < cells.length; i++) {
+        for (let j = i + 1; j < cells.length; j++) {
+          const d = dist(cells[i].x, cells[i].y, cells[j].x, cells[j].y);
+          if (d < 92) {
+            const a = (1 - d / 92) * 0.44;
+            ctx.strokeStyle = `rgba(255, 232, 204, ${a.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(cells[i].x, cells[i].y);
+            ctx.lineTo(cells[j].x, cells[j].y);
+            ctx.stroke();
+          }
+        }
+      }
+
+      for (const cell of cells) {
+        const wobble = 1 + Math.sin(time * 4.5 + cell.phase) * 0.05;
+        const r = cell.r * wobble * (1 + coalesce * 0.35);
+        const bodyG = ctx.createRadialGradient(cell.x - r * 0.28, cell.y - r * 0.28, r * 0.1, cell.x, cell.y, r);
+        bodyG.addColorStop(0, 'rgba(255, 246, 232, 0.58)');
+        bodyG.addColorStop(0.48, `rgba(${cr},${cg},${cb}, 0.28)`);
+        bodyG.addColorStop(0.86, `rgba(${cr},${cg},${cb}, 0.14)`);
+        bodyG.addColorStop(1, 'rgba(255, 235, 212, 0.52)');
+        ctx.fillStyle = bodyG;
+        ctx.beginPath();
+        ctx.arc(cell.x, cell.y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        const nucG = ctx.createRadialGradient(cell.x, cell.y, 0, cell.x, cell.y, r * 0.45);
+        nucG.addColorStop(0, 'rgba(255, 250, 240, 0.92)');
+        nucG.addColorStop(0.5, `rgba(${cr},${cg},${cb}, 0.52)`);
+        nucG.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = nucG;
+        ctx.beginPath();
+        ctx.arc(cell.x, cell.y, r * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function renderOrganism(time, cr, cg, cb) {
+      const alive = being.stage === 'alive';
+      const pts = being.membrane.map(m => ({
+        x: being.x + Math.cos(m.angle) * m.r,
+        y: being.y + Math.sin(m.angle) * m.r
+      }));
+
+      ctx.save();
+      const haloR = being.radius * (alive ? 3.5 : 2.9) * (1 + being.heartFlash * 0.18);
+      const halo = ctx.createRadialGradient(being.x, being.y, being.radius * 0.2, being.x, being.y, haloR);
+      halo.addColorStop(0, `rgba(${cr},${cg},${cb},${(0.20 + being.heartFlash * 0.18 + being.warmth * 0.10).toFixed(3)})`);
+      halo.addColorStop(0.45, `rgba(${cr},${cg},${cb},${(0.06 + being.warmth * 0.05).toFixed(3)})`);
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(being.x, being.y, haloR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      if (alive) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (let ti = 0; ti < TENDRIL_COUNT; ti++) {
+          const t = being.tendrils[ti];
+          const tPts = t.pts;
+          const reachBoost = t.reaching * 0.35;
+          for (let j = 0; j < tPts.length - 1; j++) {
+            const p0 = tPts[j];
+            const p1 = tPts[j + 1];
+            const frac = 1 - j / (tPts.length - 1);
+            const alpha = frac * (0.34 + being.warmth * 0.20 + reachBoost);
+
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.strokeStyle = `rgba(${cr},${cg},${cb},${alpha.toFixed(3)})`;
+            ctx.lineWidth = Math.max(0.5, t.width * frac * frac);
+            ctx.stroke();
+
+            if (j < tPts.length - 2) {
+              ctx.beginPath();
+              ctx.moveTo(p0.x, p0.y);
+              ctx.lineTo(p1.x, p1.y);
+              ctx.strokeStyle = `rgba(255, 246, 236, ${(alpha * 0.42).toFixed(3)})`;
+              ctx.lineWidth = Math.max(0.25, t.width * frac * 0.32);
+              ctx.stroke();
+            }
+          }
+          const tip = tPts[tPts.length - 1];
+          const tipGlow = 0.45 + Math.sin(time * 3.1 + t.phase) * 0.25 + t.reaching * 0.45;
+          ctx.beginPath();
+          ctx.arc(tip.x, tip.y, 1.5 + t.reaching * 1.1, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(255, 242, 224, ${clamp(tipGlow, 0, 0.95).toFixed(3)})`;
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      ctx.save();
+      traceSmoothClosedSpline(ctx, pts);
+      const bodyGrad = ctx.createRadialGradient(
+        being.x - being.radius * 0.25, being.y - being.radius * 0.28, being.radius * 0.08,
+        being.x, being.y, being.radius * 1.18
+      );
+      bodyGrad.addColorStop(0, `rgba(255, 246, 234, ${(0.32 + being.warmth * 0.14).toFixed(3)})`);
+      bodyGrad.addColorStop(0.45, `rgba(${cr},${cg},${cb},${(0.24 + being.heartFlash * 0.12).toFixed(3)})`);
+      bodyGrad.addColorStop(0.84, `rgba(${Math.round(cr * 0.52)},${Math.round(cg * 0.62)},${Math.round(cb * 0.78)}, 0.18)`);
+      bodyGrad.addColorStop(1, `rgba(255, 242, 228, ${(0.42 + being.warmth * 0.18).toFixed(3)})`);
+      ctx.fillStyle = bodyGrad;
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(255, 242, 225, ${(0.34 + being.heartFlash * 0.26).toFixed(3)})`;
+      ctx.lineWidth = 1.45;
+      ctx.stroke();
+
+      ctx.clip();
+
+      const filamentCount = alive ? 9 : 5;
+      ctx.lineWidth = 0.9;
+      for (let i = 0; i < filamentCount; i++) {
+        const node = pts[Math.floor((i / filamentCount) * pts.length)];
+        const ctrlX = lerp(being.x, node.x, 0.5) + Math.sin(time * 1.4 + i * 1.7) * 8;
+        const ctrlY = lerp(being.y, node.y, 0.5) + Math.cos(time * 1.3 + i * 1.9) * 8;
+        ctx.beginPath();
+        ctx.moveTo(being.x, being.y);
+        ctx.quadraticCurveTo(ctrlX, ctrlY, node.x, node.y);
+        ctx.strokeStyle = `rgba(255, 234, 206, ${(0.13 + being.heartFlash * 0.16 + being.trust * 0.10).toFixed(3)})`;
+        ctx.stroke();
+      }
+
+      for (const sp of synapticSparks) {
+        const target = pts[sp.nodeIdx % pts.length];
+        const sx = lerp(being.x, target.x, sp.t);
+        const sy = lerp(being.y, target.y, sp.t);
+        const sa = Math.sin(sp.t * Math.PI) * 0.85;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 250, 236, ${sa.toFixed(3)})`;
+        ctx.fill();
+      }
+
+      const hx = being.x - being.gazeX * 4.0;
+      const hy = being.y + (alive ? 6.0 : 0) - being.gazeY * 3.2;
+      const heartR = (alive ? 15 : 11) * (1 + being.systole * 0.34);
+
+      const heartG = ctx.createRadialGradient(hx, hy, 0.5, hx, hy, heartR * 1.8);
+      heartG.addColorStop(0, `rgba(255, 252, 244, ${(0.88 + being.heartFlash * 0.12).toFixed(3)})`);
+      heartG.addColorStop(0.32, `rgba(255, 214, 162, ${(0.58 + being.heartFlash * 0.28).toFixed(3)})`);
+      heartG.addColorStop(0.7, `rgba(${cr},${cg},${cb}, 0.18)`);
+      heartG.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = heartG;
+      ctx.beginPath();
+      ctx.arc(hx, hy, heartR * 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(being.x - being.radius * 0.28, being.y - being.radius * 0.34);
+      ctx.rotate(-0.55);
+      const specG = ctx.createRadialGradient(0, 0, 1, 0, 0, being.radius * 0.48);
+      specG.addColorStop(0, 'rgba(255, 252, 248, 0.42)');
+      specG.addColorStop(0.5, 'rgba(255, 248, 240, 0.10)');
+      specG.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = specG;
+      ctx.scale(1.45, 0.62);
+      ctx.beginPath();
+      ctx.arc(0, 0, being.radius * 0.36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+
+      if (alive && being.eyeOpen > 0.02) {
+        const blinkClose = being.blinkPhase > 0 ? Math.sin(being.blinkPhase * Math.PI) : 0;
+        const openness = clamp(being.eyeOpen * (1 - blinkClose * 0.96), 0.03, 1);
+
+        const ex = being.x + being.gazeX * (being.radius * 0.26);
+        const ey = being.y - 5.2 + being.gazeY * (being.radius * 0.24);
+        const eyeW = 12.0;
+        const eyeH = 9.4 * openness;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, eyeW * 1.15, Math.max(1.3, eyeH * 1.18), 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(8, 14, 24, 0.36)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(ex - eyeW, ey);
+        ctx.quadraticCurveTo(ex, ey - eyeH * 1.55, ex + eyeW, ey);
+        ctx.quadraticCurveTo(ex, ey + eyeH * 1.35, ex - eyeW, ey);
+        ctx.closePath();
+
+        const scleraG = ctx.createRadialGradient(ex, ey, 1, ex, ey, eyeW);
+        scleraG.addColorStop(0, 'rgba(255, 248, 236, 0.92)');
+        scleraG.addColorStop(0.72, `rgba(${cr},${cg},${cb}, 0.72)`);
+        scleraG.addColorStop(1, 'rgba(26, 38, 52, 0.85)');
+        ctx.fillStyle = scleraG;
+        ctx.fill();
+        ctx.clip();
+
+        const ix = ex + being.gazeX * 3.1;
+        const iy = ey + being.gazeY * 2.5;
+        const irisR = 7.0;
+
+        const irisG = ctx.createRadialGradient(ix, iy, 1.2, ix, iy, irisR);
+        irisG.addColorStop(0, 'rgba(14, 20, 30, 0.95)');
+        irisG.addColorStop(0.55, `rgba(${Math.round(cr * 0.42)}, ${Math.round(cg * 0.45)}, ${Math.round(cb * 0.48)}, 0.92)`);
+        irisG.addColorStop(0.86, `rgba(${cr}, ${cg}, ${cb}, 0.88)`);
+        irisG.addColorStop(1, 'rgba(16, 24, 34, 0.95)');
+        ctx.fillStyle = irisG;
+        ctx.beginPath();
+        ctx.arc(ix, iy, irisR, 0, Math.PI * 2);
+        ctx.fill();
+
+        const pupilR = irisR * being.pupilSize;
+        ctx.fillStyle = 'rgba(5, 8, 14, 0.97)';
+        ctx.beginPath();
+        ctx.arc(ix, iy, pupilR, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (openness > 0.25) {
+          ctx.fillStyle = 'rgba(255, 253, 248, 0.96)';
+          ctx.beginPath();
+          ctx.arc(ix - 2.3, iy - 2.2, 1.75, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = 'rgba(255, 240, 220, 0.55)';
+          ctx.beginPath();
+          ctx.arc(ix + 2.0, iy + 1.9, 0.82, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(ex - eyeW, ey);
+        ctx.quadraticCurveTo(ex, ey - eyeH * 1.55, ex + eyeW, ey);
+        ctx.strokeStyle = `rgba(255, 238, 218, ${(0.28 + (1 - openness) * 0.35).toFixed(3)})`;
+        ctx.lineWidth = 0.95;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    requestAnimationFrame(update);
+  })();
+  </script>
+</body>
+</html>
